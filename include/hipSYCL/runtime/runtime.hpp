@@ -16,6 +16,7 @@
 #include "settings.hpp"
 #include "allocation_tracker.hpp"
 
+#include <memory>
 #include <iostream>
 
 namespace hipsycl {
