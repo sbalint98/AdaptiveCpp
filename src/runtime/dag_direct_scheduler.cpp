@@ -352,7 +352,8 @@ void dag_direct_scheduler::submit(dag_node_ptr node) {
   
   for (auto weak_req : node->get_requirements()) {
     if(auto req = weak_req.lock())
-      assign_devices_or_default(req, target_device);
+      if(!node->is_submitted())
+        assign_devices_or_default(req, target_device);
   }
 
   for (auto weak_req : node->get_requirements()) {
