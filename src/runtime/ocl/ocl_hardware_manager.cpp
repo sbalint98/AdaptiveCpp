@@ -181,7 +181,7 @@ ocl_hardware_context::ocl_hardware_context(const cl::Device &dev,
   std::string platform_name =
       platform_info_query<CL_PLATFORM_NAME, std::string>(_dev);
 
-  if(platform_name == "Intel(R) OpenCL Graphics" || platform_name == "Intel(R) OpenCL")
+  if(platform_name.find("Intel(R) OpenCL") == 0)
     _has_intel_extension_profile = true;
   std::string extensions = info_query<CL_DEVICE_EXTENSIONS, std::string>(dev);
   _has_cl_khr_priority_hints_extension = (extensions.find("cl_khr_priority_hints") != std::string::npos);

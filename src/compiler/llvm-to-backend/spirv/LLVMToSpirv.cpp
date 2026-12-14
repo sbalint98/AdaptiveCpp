@@ -19,6 +19,7 @@
 #include "hipSYCL/common/filesystem.hpp"
 #include "hipSYCL/common/debug.hpp"
 #include <llvm/IR/Instructions.h>
+#include <llvm/IR/IntrinsicInst.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/GlobalVariable.h>
 #include <llvm/ADT/SmallVector.h>
@@ -30,6 +31,9 @@
 #include <llvm/IR/Module.h>
 #include <llvm/IR/DebugInfo.h>
 #include <llvm/Passes/PassBuilder.h>
+#include <llvm/Transforms/InstCombine/InstCombine.h>
+#include <llvm/Transforms/Scalar/DCE.h>
+#include <llvm/Transforms/Scalar/InferAddressSpaces.h>
 #include <llvm/Support/FileSystem.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/Support/raw_ostream.h>
@@ -180,6 +184,70 @@ void rewriteZeroSizeArrayGEPs(llvm::Module& M) {
 
 }
 
+void stripFreezeInstructions(llvm::Module& M) {
+  // Optimizations may introduce the freeze instruction, which is not supported
+  // by llvm-spirv.
+  // See https://github.com/KhronosGroup/SPIRV-LLVM-Translator/issues/1140
+  llvm::SmallVector<llvm::Instruction*> InstsToRemove;
+  for(auto& F : M) {
+    for(auto& BB : F) {
+      for(auto& I : BB) {
+        if(auto* FI = llvm::dyn_cast<llvm::FreezeInst>(&I)) {
+          FI->replaceAllUsesWith(FI->getOperand(0));
+          FI->dropAllReferences();
+          InstsToRemove.push_back(FI);
+        }
+      }
+    }
+  }
+  for(auto* I : InstsToRemove)
+    I->eraseFromParent();
+}
+
+void cleanupGenericPointerArtifacts(llvm::Module& M, bool StripAssumes) {
+  llvm::SmallVector<llvm::Instruction*> InstsToRemove;
+  for(auto& F : M) {
+    for(auto& BB : F) {
+      for(auto& I : BB) {
+        // Without SPV_KHR_expect_assume, llvm-spirv drops llvm.assume calls
+        // after translation, leaving their generic addrspacecast operands dead
+        // in SPIR-V and spuriously requiring OpCapability GenericPointer.
+        if(StripAssumes) {
+          if(auto* II = llvm::dyn_cast<llvm::IntrinsicInst>(&I)) {
+            if(II->getIntrinsicID() == llvm::Intrinsic::assume) {
+              InstsToRemove.push_back(II);
+              continue;
+            }
+          }
+        }
+        // Fold addrspacecast of null pointer to a target-AS null constant
+        // (InferAddressSpacesPass leaves `addrspacecast (ptr null to ptr addrspace(N))`
+        // in icmp instructions, which emits OpGenericCastToPtr on null).
+        if(auto* ASC = llvm::dyn_cast<llvm::AddrSpaceCastInst>(&I)) {
+          if(llvm::isa<llvm::ConstantPointerNull>(ASC->getPointerOperand())) {
+            if(auto* DstPtrTy = llvm::dyn_cast<llvm::PointerType>(ASC->getType())) {
+              ASC->replaceAllUsesWith(llvm::ConstantPointerNull::get(DstPtrTy));
+              InstsToRemove.push_back(ASC);
+              continue;
+            }
+          }
+        }
+        for(unsigned OpIdx = 0; OpIdx < I.getNumOperands(); ++OpIdx) {
+          if(auto* CE = llvm::dyn_cast<llvm::ConstantExpr>(I.getOperand(OpIdx))) {
+            if(CE->getOpcode() == llvm::Instruction::AddrSpaceCast &&
+               llvm::isa<llvm::ConstantPointerNull>(CE->getOperand(0))) {
+              if(auto* DstPtrTy = llvm::dyn_cast<llvm::PointerType>(CE->getType()))
+                I.setOperand(OpIdx, llvm::ConstantPointerNull::get(DstPtrTy));
+            }
+          }
+        }
+      }
+    }
+  }
+  for(auto* I : InstsToRemove)
+    I->eraseFromParent();
+}
+
 }
 
 LLVMToSpirvTranslator::LLVMToSpirvTranslator(const std::vector<std::string> &KN)
@@ -288,6 +356,25 @@ bool LLVMToSpirvTranslator::toBackendFlavor(llvm::Module &M, PassHandler& PH) {
 }
 
 bool LLVMToSpirvTranslator::translateToBackendFormat(llvm::Module &FlavoredModule, std::string &out) {
+  // Re-run address space inference and dead-cast cleanup after final inlining
+  // and dead-argument elimination so redundant generic-pointer casts are
+  // removed before SPIR-V emission (required by OpenCL drivers without
+  // GenericPointer, e.g. Mesa rusticl).
+  withPassBuilderAndMAM([&](llvm::PassBuilder &, llvm::ModuleAnalysisManager &MAM) {
+    llvm::ModulePassManager MPM;
+    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(
+        llvm::InferAddressSpacesPass{getAddressSpaceMap()[AddressSpace::Generic]}));
+    MPM.run(FlavoredModule, MAM);
+  });
+  cleanupGenericPointerArtifacts(FlavoredModule, /*StripAssumes=*/!UseIntelLLVMSpirvArgs);
+  withPassBuilderAndMAM([&](llvm::PassBuilder &, llvm::ModuleAnalysisManager &MAM) {
+    llvm::ModulePassManager MPM;
+    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::InstCombinePass{}));
+    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::DCEPass{}));
+    MPM.run(FlavoredModule, MAM);
+  });
+  stripFreezeInstructions(FlavoredModule);
+
   bool Create = true;
   auto consumeError = [&](std::error_code EC) {
     if(EC) {
@@ -427,25 +514,7 @@ bool LLVMToSpirvTranslator::optimizeFlavoredIR(llvm::Module& M, PassHandler& PH)
   if(!Result)
     return false;
 
-  // Optimizations may introduce the freeze instruction, which is not supported
-  // by llvm-spirv.
-  // See https://github.com/KhronosGroup/SPIRV-LLVM-Translator/issues/1140
-  // We adopt the workaround proposed there.
-
-  llvm::SmallVector<llvm::Instruction*> InstsToRemove;
-  for(auto& F : M) {
-    for(auto& BB : F) {
-      for(auto& I : BB) {
-        if(auto* FI = llvm::dyn_cast<llvm::FreezeInst>(&I)) {
-          FI->replaceAllUsesWith(FI->getOperand(0));
-          FI->dropAllReferences();
-          InstsToRemove.push_back(FI);
-        }
-      }
-    }
-  }
-  for(auto* I : InstsToRemove)
-    I->eraseFromParent();
+  stripFreezeInstructions(M);
 
   return Result;
 }

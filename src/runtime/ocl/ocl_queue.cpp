@@ -541,21 +541,16 @@ result ocl_queue::submit_sscp_kernel_from_code_object(
       kernel_build_option::spirv_dynamic_local_mem_allocation_size,
       local_mem_size);
 
-  // Not all OpenCL implementations support these extensions,
-  // however if user code doesn't need them, then the compiler should in theory
-  // not generate code that requires them. This should allow us to
-  // run on all devices that *can* support this particular kernel.
-  //
-  // We may have to revisit this handling if there are any issues reported
-  // with OpenCL implementations that are not from Intel.
-  _config.set_build_flag(
-    kernel_build_flag::spirv_enable_intel_llvm_spirv_options);
+  // Only enable Intel-specific SPIR-V extensions on Intel OpenCL platforms;
+  // other implementations (e.g. Mesa rusticl) reject Intel-only capabilities
+  // such as SpvCapabilityFPFastMathModeINTEL.
+  if(hw_ctx->has_intel_extension_profile()) {
+    _config.set_build_flag(
+      kernel_build_flag::spirv_enable_intel_llvm_spirv_options);
+  }
   if(!this->_api_accepts_arbirary_pointers) {
     _config.set_build_flag(kernel_build_flag::spirv_enable_pointer_wrapping);
   }
-
-  // TODO: Enable this if we are on Intel
-  // config.set_build_flag(kernel_build_flag::spirv_enable_intel_llvm_spirv_options);
 
   auto binary_configuration_id = adaptivity_engine.finalize_binary_configuration(_config);
   auto code_object_configuration_id = binary_configuration_id;

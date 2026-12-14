@@ -585,15 +585,13 @@ public:
     void* ptr = clSVMAlloc(_ctx.get(),
                       CL_MEM_READ_WRITE,
                       size, static_cast<cl_uint>(alignment));
-    if(ptr)
+    if(ptr) {
       err = CL_SUCCESS;
-    else
-      err = CL_MEM_OBJECT_ALLOCATION_FAILURE;
-
-    {
       std::lock_guard<std::mutex> lock{_mutex};
       _allocations.push_back(ptr);
       _alloc_infos.push_back(alloc_info{size, _device_index});
+    } else {
+      err = CL_MEM_OBJECT_ALLOCATION_FAILURE;
     }
     return ptr;
   }

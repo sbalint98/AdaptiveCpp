@@ -13,21 +13,14 @@
 #include "hipSYCL/sycl/libkernel/sscp/builtins/detail/shuffle.hpp"
 #include "hipSYCL/sycl/libkernel/sscp/builtins/subgroup.hpp"
 
-template <typename dataT>
-dataT __spirv_SubgroupShuffleINTEL(dataT Data, __acpp_uint32 InvocationId) noexcept;
-template <typename dataT>
-dataT __spirv_SubgroupShuffleDownINTEL(dataT Current, dataT Next, __acpp_uint32 Delta) noexcept;
-template <typename dataT>
-dataT __spirv_SubgroupShuffleUpINTEL(dataT Previous, dataT Current, __acpp_uint32 Delta) noexcept;
-template <typename dataT>
-dataT __spirv_SubgroupShuffleXorINTEL(dataT Data, __acpp_uint32 Value) noexcept;
-
 template <typename ValueT, typename IdT>
 ValueT __spirv_GroupNonUniformShuffle(__acpp_uint32 Scope, ValueT Value, IdT Delta) noexcept;
 template <typename ValueT, typename IdT>
 ValueT __spirv_GroupNonUniformShuffleUp(__acpp_uint32 Scope, ValueT Value, IdT Delta) noexcept;
 template <typename ValueT, typename IdT>
 ValueT __spirv_GroupNonUniformShuffleDown(__acpp_uint32 Scope, ValueT Value, IdT Delta) noexcept;
+template <typename ValueT, typename IdT>
+ValueT __spirv_GroupNonUniformShuffleXor(__acpp_uint32 Scope, ValueT Value, IdT Mask) noexcept;
 
 HIPSYCL_SSCP_CONVERGENT_BUILTIN
 __acpp_int8 __acpp_sscp_sub_group_shl_i8(__acpp_int8 value, __acpp_uint32 delta) {
@@ -92,7 +85,7 @@ __acpp_int16 __acpp_sscp_sub_group_permute_i16(__acpp_int16 value, __acpp_int32 
 
 HIPSYCL_SSCP_CONVERGENT_BUILTIN
 __acpp_int32 __acpp_sscp_sub_group_permute_i32(__acpp_int32 value, __acpp_int32 mask) {
-  return __spirv_SubgroupShuffleXorINTEL(value, mask);
+  return __spirv_GroupNonUniformShuffleXor(3, value, mask);
 }
 
 HIPSYCL_SSCP_CONVERGENT_BUILTIN
