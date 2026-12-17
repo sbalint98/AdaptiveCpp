@@ -427,18 +427,18 @@ bool LLVMToAmdgpuTranslator::hiprtcJitLink(const std::string &Bitcode, std::stri
     OptInvocation.push_back(OptTargetFlag);
 
 
-  int OptR =
-      executeAndWait(OptPath, OptInvocation);
-  if(OptR != 0) {
-    this->registerError("LLVMToAmdgpu: opt invocation failed with exit code " +
-                        std::to_string(OptR));
-    return false;
-  }
+  //int OptR =
+  //    executeAndWait(OptPath, OptInvocation);
+  //if(OptR != 0) {
+  //  this->registerError("LLVMToAmdgpu: opt invocation failed with exit code " +
+  //                      std::to_string(OptR));
+  //  return false;
+  //}
   std::string OptOutput;
   {
-    auto Buff = llvm::MemoryBuffer::getFile(OptOutputFileName);
+    auto Buff = llvm::MemoryBuffer::getFile(InputFileName);
     if (std::error_code ec = Buff.getError()) {
-      this->registerError("LLVMToAmdgpu: Could not read temp file " + OptOutputFileName.str() +
+      this->registerError("LLVMToAmdgpu: Could not read temp file " + InputFileName.str() +
                           ec.message());
       return false;
     }
