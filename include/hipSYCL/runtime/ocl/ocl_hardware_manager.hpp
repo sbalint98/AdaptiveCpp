@@ -71,6 +71,7 @@ public:
   bool has_cl_khr_priority_hints_extension() const;
   bool has_cl_khr_subgroup_extended_types_extension() const;
   bool target_prefers_builtin_ids() const;
+  bool has_reliable_relaxed_math() const;
   bool has_native_fp32_atomics() const;
   bool has_native_fp64_atomics() const;
   uint64_t get_device_uid() const;

@@ -292,6 +292,15 @@ bool ocl_hardware_context::target_prefers_builtin_ids() const {
   return false;
 }
 
+bool ocl_hardware_context::has_reliable_relaxed_math() const {
+  // With -cl-unsafe-math-optimizations (implied by -cl-fast-relaxed-math),
+  // Intel's GPU driver returns 0 for double precision atan(x) if |x| is small.
+  // Observed with compute-runtime 25.18 and 26.44.
+  constexpr std::size_t intel_vendor_id = 0x8086;
+  return !(is_gpu() &&
+           get_property(device_uint_property::vendor_id) == intel_vendor_id);
+}
+
 bool ocl_hardware_context::has(device_support_aspect aspect) const {
   switch (aspect) {
   case device_support_aspect::emulated_local_memory:

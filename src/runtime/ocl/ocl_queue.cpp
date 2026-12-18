@@ -595,7 +595,7 @@ result ocl_queue::submit_sscp_kernel_from_code_object(
 
   auto code_object_constructor = [&](const std::string& compiled_image) -> code_object* {
     ocl_executable_object *exec_obj = new ocl_executable_object{
-        ctx, dev, hcf_object, compiled_image, _config};
+        *hw_ctx, hcf_object, compiled_image, _config};
     result r = exec_obj->get_build_result();
 
     if(!r.is_success()) {

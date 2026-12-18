@@ -23,6 +23,7 @@
 namespace hipsycl {
 namespace rt {
 
+class ocl_hardware_context;
 class ocl_queue;
 
 class ocl_sscp_code_object_invoker : public sscp_code_object_invoker {
@@ -53,7 +54,7 @@ private:
 
 class ocl_executable_object : public code_object {
 public:
-  ocl_executable_object(const cl::Context &ctx, cl::Device &dev,
+  ocl_executable_object(const ocl_hardware_context &hw_ctx,
                         hcf_object_id source, const std::string &code_image,
                         const kernel_configuration &config);
   virtual ~ocl_executable_object();

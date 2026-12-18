@@ -60,9 +60,9 @@ rt::range<3> ocl_sscp_code_object_invoker::select_group_size(
   return selected_group_size;
 }
 
-ocl_executable_object::ocl_executable_object(const cl::Context& ctx, cl::Device& dev,
+ocl_executable_object::ocl_executable_object(const ocl_hardware_context& hw_ctx,
     hcf_object_id source, const std::string& code_image, const kernel_configuration &config)
-: _source{source}, _ctx{ctx}, _dev{dev}, _id{config.generate_id()} {
+: _source{source}, _ctx{hw_ctx.get_cl_context()}, _dev{hw_ctx.get_cl_device()}, _id{config.generate_id()} {
 
   std::vector<char> ir(code_image.size());
   std::memcpy(ir.data(), code_image.data(), code_image.size());
@@ -82,6 +82,8 @@ ocl_executable_object::ocl_executable_object(const cl::Context& ctx, cl::Device&
   for(const auto& flag : config.build_flags()) {
     if(flag == kernel_build_flag::fast_math) {
       options_string += " -cl-denorms-are-zero";
+      if(hw_ctx.has_reliable_relaxed_math())
+        options_string += " -cl-fast-relaxed-math";
     }
   }
 
