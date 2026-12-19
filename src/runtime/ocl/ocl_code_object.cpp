@@ -84,6 +84,11 @@ ocl_executable_object::ocl_executable_object(const ocl_hardware_context& hw_ctx,
       options_string += " -cl-denorms-are-zero";
       if(hw_ctx.has_reliable_relaxed_math())
         options_string += " -cl-fast-relaxed-math";
+      else
+        // Everything -cl-fast-relaxed-math implies, except for
+        // -cl-unsafe-math-optimizations
+        options_string +=
+            " -cl-mad-enable -cl-no-signed-zeros -cl-finite-math-only";
     }
   }
 

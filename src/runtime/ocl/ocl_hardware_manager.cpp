@@ -294,8 +294,9 @@ bool ocl_hardware_context::target_prefers_builtin_ids() const {
 
 bool ocl_hardware_context::has_reliable_relaxed_math() const {
   // With -cl-unsafe-math-optimizations (implied by -cl-fast-relaxed-math),
-  // Intel's GPU driver returns 0 for double precision atan(x) if |x| is small.
-  // Observed with compute-runtime 25.18 and 26.44.
+  // Intel's GPU driver computes double precision atan(x) as if x were rounded
+  // to the nearest 0.25 (for |x| < 7.875), so e.g. atan(0.12) returns 0.
+  // Observed with compute-runtime 25.18, 26.05, 26.22 and 26.44.
   constexpr std::size_t intel_vendor_id = 0x8086;
   return !(is_gpu() &&
            get_property(device_uint_property::vendor_id) == intel_vendor_id);
